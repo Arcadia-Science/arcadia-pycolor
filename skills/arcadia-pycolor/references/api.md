@@ -13,6 +13,7 @@ Signatures and behavior for the functions and classes in `arcadia_pycolor` (`apc
 
 - `style_plot(axes=None, monospaced_axes=None, categorical_axes=None, colorbar_exists=False)` — Main per-Axes styler. Capitalizes axis labels, styles the legend if present.
   - `axes`: an `Axes`; defaults to `plt.gca()`.
+  - Capitalization uses `str.capitalize()` on labels where `str.islower()` is true, so lowercase gene names like `ida4` become `Ida4`. Mathtext labels that start with `$` (e.g. `r"$\it{ida4}$"`) are unchanged.
   - `monospaced_axes`: `"x"`, `"y"`, `"both"`, `"all"`, or `None`. Sets numeric tick labels to the mono font.
   - `categorical_axes`: `"x"`, `"y"`, `"both"`, `"all"`, or `None`. Removes ticks and adjusts padding for category axes; also capitalizes those tick labels.
   - `colorbar_exists`: `True` to also set colorbar tick labels to the mono font.
@@ -24,7 +25,9 @@ Signatures and behavior for the functions and classes in `arcadia_pycolor` (`apc
   - `filetypes`: list of extensions (e.g. `["pdf", "svg"]`); if `None`, inferred from `filepath`'s suffix.
   - `context`: `"web"` (72 dpi) or `"print"` (300 dpi).
   - SVG output is auto-patched so Adobe Illustrator renders Atkinson fonts.
-- `get_figure_dimensions(size) -> (width, height)` — figure size in inches minus padding.
+  - Does **not** resize the figure. It saves a fixed bounding box of the panel size (offset by the padding) from the current figure, so the figure must already be created at `get_figure_dimensions(size)`.
+  - Transparent by default, via the `savefig.transparent` rcParam that `setup()` sets. `**savefig_kwargs` override the defaults, so `facecolor=apc.parchment, transparent=False` exports with a parchment panel (also set `ax.set_facecolor(apc.parchment)`; the Axes facecolor is `"none"` after `setup()`).
+- `get_figure_dimensions(size) -> (width, height)` — figure size in inches minus padding. Pass it to `plt.subplots(figsize=...)` with the same `size` you'll use in `save_figure`.
 
 ### Lower-level helpers (usually called via `style_plot`)
 
@@ -68,7 +71,7 @@ Imported from `arcadia_pycolor.plotly_utils`; access as `apc.plotly`.
 `cvd_type` is `"d"` (deuteranomaly), `"p"` (protanomaly), or `"t"` (tritanomaly); `severity` is `0`–`100`.
 
 - `simulate_color(colors, cvd_type="d", severity=100)` — a `HexCode` or list of them.
-- `simulate_palette(palette, cvd_type="d", severity=100) -> Palette`.
+- `simulate_palette(palette, cvd_type="d", severity=100) -> Palette`. Wrap a list of colors with `apc.Palette("name", [...])` to check a custom selection; compare the simulated colors with `HexCode.to_cam02ucs()` distances (see the CVD section of SKILL.md).
 - `simulate_gradient(gradient, cvd_type="d", severity=100) -> Gradient`.
 - `display_all_color(color, severity=100)` — print swatches for all CVD types.
 - `display_all_palette(palette, severity=100)`.
