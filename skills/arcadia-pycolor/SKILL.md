@@ -29,12 +29,13 @@ If the package isn't installed: `pip install arcadia-pycolor` (requires `matplot
 
 ## The core workflow
 
-Three steps, in this order. Steps 2 and 3 are the ones that are easy to forget.
+Five steps, in this order. Steps 2 and 4 are the ones that are easy to forget.
 
 1. **`apc.<backend>.setup()` once** per script/notebook, before plotting. Loads fonts, colors, gradients/colormaps, and the global theme.
-2. **Plot normally** using Arcadia colors/palettes/gradients (see below).
-3. **`apc.<backend>.style_plot(...)` per Axes/Figure**, *after* plotting, to apply the styles that can only be set on an individual plot (label capitalization, legend styling, monospaced numeric ticks, categorical axes).
-4. **`apc.<backend>.save_figure(...)`** to export at an Arcadia panel size.
+2. **(Matplotlib) Create the figure at the panel size you'll save it at:** `plt.subplots(figsize=apc.mpl.get_figure_dimensions(size))`, using the same `size` you'll pass to `save_figure`. Plotly sets its own dimensions on save, so skip this step there.
+3. **Plot normally** using Arcadia colors/palettes/gradients (see below).
+4. **`apc.<backend>.style_plot(...)` per Axes/Figure**, *after* plotting, to apply the styles that can only be set on an individual plot (label capitalization, legend styling, monospaced numeric ticks, categorical axes).
+5. **`apc.<backend>.save_figure(...)`** to export at an Arcadia panel size.
 
 `<backend>` is `mpl` (Matplotlib/seaborn) or `plotly`.
 
@@ -46,7 +47,7 @@ import arcadia_pycolor as apc
 
 apc.mpl.setup()                          # once, at the top
 
-fig, ax = plt.subplots()
+fig, ax = plt.subplots(figsize=apc.mpl.get_figure_dimensions("float"))   # same size as save_figure
 ax.plot([1, 2, 3], [4, 5, 6], color=apc.aegean)
 ax.set_xlabel("time")                    # lowercase is fine; style_plot capitalizes it
 ax.set_ylabel("signal")
@@ -94,7 +95,7 @@ apc.palettes.primary[:3]         # a new Palette
 for c in apc.palettes.secondary: ...
 ```
 
-Pick the palette that matches the *number of categories* and intent (the style guide's suggested combinations). Common choices: `primary`, `secondary`, `primary_ordered`, `all_ordered` (the default Matplotlib color cycle after `setup()`), and the monochromatic `*_shades` palettes (e.g. `blue_shades`) for ordered/related categories. See [references/colors.md](references/colors.md) for the full list and contents.
+Pick colors for the *number of categories* and intent, and prefer the style guide's suggested combinations for that number (page 8 of the 2026 guide) over slicing a palette. For three categories, the guide's set is aegean, amber, and canary (`[apc.aegean, apc.amber, apc.canary]`); `apc.palettes.primary[:3]` (aegean, amber, seaweed) is not equivalent, and aegean and seaweed nearly merge under tritanopia. Whatever you pick, run the CVD check below on it. Common choices: `primary`, `secondary`, `primary_ordered`, `all_ordered` (the default Matplotlib color cycle after `setup()`), and the monochromatic `*_shades` palettes (e.g. `blue_shades`) for ordered/related categories. See [references/colors.md](references/colors.md) for the full list and contents.
 
 ## Gradients (continuous colormaps)
 
@@ -118,6 +119,28 @@ Perceptually-uniform: `magma` (default), `viridis`, `verde`, `sunset`, `wine`, `
 
 The style guide uses **Atkinson Hyperlegible Next** (text) and **Atkinson Hyperlegible Mono** (numbers). `setup()` loads them automatically. If they aren't installed, the call prints a warning and falls back to default fonts — install both families from [Google Fonts](https://fonts.google.com/?query=atkinson+hyperlegible) to fix this.
 
+`setup()` doesn't configure Matplotlib **mathtext**, which is how you get italic gene names and italic *n*, *p*, *r* in labels. Without this, mathtext renders in DejaVu Sans. Run it right after `setup()` whenever a figure uses `$...$` text:
+
+```python
+apc.mpl.setup()
+plt.rcParams.update({
+    "mathtext.fontset": "custom",
+    "mathtext.it": "Atkinson Hyperlegible Next:italic",
+    "mathtext.rm": "Atkinson Hyperlegible Next",
+})
+```
+
+## Text in figures
+
+Axis titles, tick labels, annotations, legend entries, and keys are prose, so the **arcadia-writing-style** skill applies to them just as it does to captions. Apply it to all figure text. The rules that come up most in figures:
+
+- Italic statistical symbols: `$n$`, `$p$`, `$r$` (e.g. `"$n$\u00a0=\u00a030"`, a plain string so `\u00a0` is the NBSP escape).
+- Non-breaking spaces (U+00A0) around `=` and `<`, and between numbers and units.
+- Italic gene and species names, formatted for the organism (e.g. `r"$\it{ida4}$"` for a *Chlamydomonas* gene).
+- The micro sign and SI units: `µm/s`, not `um/s` or `microns/sec`.
+
+**The catch:** `style_plot` capitalizes any label that is entirely lowercase, so a tick label `ida4` becomes `Ida4` and `cpc1` becomes `Cpc1`. Write gene names pre-formatted in mathtext (`r"$\it{ida4}$"`): the leading `$` survives `str.capitalize()`, and the name stays lowercase and italic. Labels that start with ordinary words (`"speed (µm/s)"`) can still be written in lowercase and left to `style_plot`.
+
 ## Exporting figures
 
 `save_figure` exports at Arcadia Creative Cloud panel sizes. `size` must be one of `"full_wide"` (1000 px), `"float"` (650 px), or `"half_square"` (490 px).
@@ -128,29 +151,65 @@ apc.plotly.save_figure(fig, "plot.svg", size="float")
 ```
 
 - Matplotlib `context`: `"web"` (72 dpi, default) or `"print"` (300 dpi).
+- **Background:** the export is **transparent** by default (`setup()` sets `savefig.transparent`). That's right for a figure that will get its panel in Illustrator. A figure going straight onto a slide, a web page, or a pub needs its parchment panel, so set it on the Axes and override the export:
+
+  ```python
+  ax.set_facecolor(apc.parchment)
+  apc.mpl.save_figure("plot.png", size="float", facecolor=apc.parchment, transparent=False)
+  ```
+
+  In Plotly, set `fig.update_layout(paper_bgcolor=apc.parchment, plot_bgcolor=apc.parchment)` before saving.
 - Prefer **SVG** or **PDF** for figures that will be edited in Adobe Illustrator. The Matplotlib SVG export is automatically patched so Illustrator renders the fonts.
 
 ## Checking color-vision-deficiency (CVD) safety
 
+Run these checks on the colors you actually picked for categories, every time, not just on the stock palettes. Simulate each CVD type and check that no two colors collapse together:
+
 ```python
-apc.cvd.display_all_palette(apc.palettes.primary)   # show deuter/protan/tritanomaly
-apc.cvd.simulate_gradient(apc.gradients.blues, cvd_type="d")
+import itertools
+import numpy as np
+
+picked = apc.Palette("picked", [apc.aegean, apc.amber, apc.canary])
+apc.cvd.display_all_palette(picked)                 # eyeball deuter/protan/tritanomaly
+
+for cvd_type in ["d", "p", "t"]:
+    sim = apc.cvd.simulate_palette(picked, cvd_type=cvd_type)
+    ucs = [np.array(c.to_cam02ucs()) for c in sim]
+    closest = min(np.linalg.norm(a - b) for a, b in itertools.combinations(ucs, 2))
+    print(cvd_type, round(closest, 1))              # CAM02-UCS distance; low single digits = hard to tell apart
 ```
 
-Use these to confirm a palette/gradient stays distinguishable. Full API: [references/api.md](references/api.md).
+For comparison, `apc.palettes.primary[:3]` has a closest pair of about 5 under tritanopia (aegean and seaweed), while aegean, amber, and canary stay above 12 for all three types. If a pair collapses, switch to the guide's suggested set for that number of categories, or add a second cue (marker shape, line style, direct labels).
+
+Gradients: `apc.cvd.simulate_gradient(apc.gradients.blues, cvd_type="d")`. Full API: [references/api.md](references/api.md).
+
+## Contrast of light data colors
+
+On parchment, the light data colors fall below WCAG's 3:1 minimum for graphical marks: amber (`#F28360`) is about 2.4:1 and canary (`#F7B846`) about 1.7:1. Give light-colored marks a thin edge in the darker shade of the same family so they stay visible: amber → `apc.dragon` (4.2:1), canary → `apc.umber` (4.6:1).
+
+```python
+ax.scatter(x, y, color=apc.canary, edgecolor=apc.umber, linewidth=0.75)
+ax.bar(groups, means, color=apc.amber, edgecolor=apc.dragon, linewidth=0.75)
+```
+
+The `*_shades` palettes in [references/colors.md](references/colors.md) list each family from dark to light.
 
 ## Gotchas
 
+- **Create Matplotlib figures at the panel size you save them at.** `save_figure` doesn't resize the figure; it saves a fixed, panel-sized bounding box from whatever figure exists. A figure made with a bare `plt.subplots()` (matplotlib's default 6.4 × 4.8 in) ends up with its content bunched to one side of the panel and a large empty area. Always use `plt.subplots(figsize=apc.mpl.get_figure_dimensions(size))` with the same `size` as `save_figure`.
+- **Exports are transparent by default.** Pass `facecolor=apc.parchment, transparent=False` (and set `ax.set_facecolor(apc.parchment)`) when the figure won't get its panel in Illustrator. See Exporting figures.
 - **Call `setup()` exactly once, before plotting; call `style_plot()` after plotting** on each Axes (Matplotlib) or Figure (Plotly). Skipping `style_plot` leaves labels uncapitalized and numeric ticks in the wrong font.
 - **`"apc:<name>"` colormap/color strings only resolve after `setup()`** has run.
 - **Use named colors, never hardcoded hex.** The library's hex values are the source of truth for code and match the printed 2026 guide; referencing `apc.<name>` always stays correct.
 - **`monospaced_axes` is for numeric axes** (numbers use the mono font per the guide); **`categorical_axes` is for category axes** (removes ticks, adjusts padding). In Plotly, `monospaced_axes` also adds thousands separators to numeric ticks.
 - **Axis selector values differ by backend.** Matplotlib `style_plot`: `"x"`, `"y"`, `"both"`, `"all"`, `None`. Plotly `style_plot`: `"x"`, `"y"`, `"z"`, `"xy"`, `"yz"`, `"xz"`, `"xyz"`, `"all"`, `None`, plus `row`/`col` for subplots.
-- **Capitalization only applies to all-lowercase strings** — pre-capitalized or acronym labels are left untouched, so write labels in lowercase and let `style_plot` handle them.
+- **Capitalization only applies to all-lowercase strings** — pre-capitalized or acronym labels are left untouched, so write ordinary labels in lowercase and let `style_plot` handle them. It also capitalizes lowercase gene names (`ida4` → `Ida4`), so write those pre-formatted as mathtext (`r"$\it{ida4}$"`). See Text in figures.
+- **Mathtext falls back to DejaVu Sans** unless you set the `mathtext.*` rcParams after `setup()`. See Fonts.
 - **Defaults after `setup()`:** the color cycle is `palettes.all_ordered` and the default image colormap is `magma`.
 - **Avoid `matplotlib==3.8.0`** (a `LinearSegmentedColormap` bug); the package pins around it.
 
 ## Reference files
 
 - [references/colors.md](references/colors.md) — every named color, palette, and gradient with hex codes and contents.
+- The **arcadia-writing-style** skill — conventions for all text inside figures (labels, ticks, annotations, keys).
 - [references/api.md](references/api.md) — full function/method reference for `apc.mpl`, `apc.plotly`, `apc.cvd`, `apc.plot`, and the `HexCode` / `Palette` / `Gradient` classes.
